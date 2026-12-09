@@ -24,6 +24,12 @@ def parser():
     call.add_argument("--body", default="{}")
     call.add_argument("--role", choices=auth.ROLES, default="viewer")
     call.add_argument("--request-key")
+    opening_check = commands.add_parser(
+        "opening-check", help="Run the 500 inspections / 5000 wayfinding opening acceptance")
+    opening_check.add_argument("--database", help="Persist the scenario in this SQLite file")
+    opening_check.add_argument("--inspections", type=int, default=500)
+    opening_check.add_argument("--queries", type=int, default=5000)
+    opening_check.add_argument("--policy", choices=("crew", "range"), default="crew")
     ls = commands.add_parser("commands", help="List operations for a role")
     ls.add_argument("--role", choices=auth.ROLES, default="viewer")
     for name, help_text in (("monitor", "Run a background operation"), ("health", "Check a background process")):
@@ -48,6 +54,24 @@ def demo():
             return module.demo(conn)
 
 
+def opening_check(args):
+    """Run the width-reconciliation opening acceptance on a fresh or given store."""
+    module = import_module("domain.acceptance")
+    database = getattr(args, "database", None)
+    if database:
+        with storage.transaction(database) as conn:
+            report = module.run_acceptance(
+                conn, inspections=args.inspections, queries=args.queries, policy=args.policy)
+    else:
+        with TemporaryDirectory(prefix="opening-check-") as directory:
+            path = Path(directory) / "opening.sqlite3"
+            with storage.transaction(path) as conn:
+                report = module.run_acceptance(
+                    conn, inspections=args.inspections, queries=args.queries, policy=args.policy)
+    print(dispatch.canonical(report))
+    return 0 if report.get("ok") else 3
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO)
@@ -60,6 +84,8 @@ def main(argv=None):
             outcome = seed(args.database)
         elif args.action == "demo":
             outcome = demo()
+        elif args.action == "opening-check":
+            return opening_check(args)
         elif args.action == "health":
             return 0 if services.healthy(args.service) else 1
         elif args.action == "monitor":

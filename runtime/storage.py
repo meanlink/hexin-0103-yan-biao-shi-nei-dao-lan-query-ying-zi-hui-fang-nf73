@@ -32,6 +32,15 @@ def initialize(conn):
     known = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='service_metadata'"
     ).fetchone()
+    if known:
+        # Fast path for an already bootstrapped store: every root schema and
+        # ordered migration is recorded, so no DDL or statement parsing is
+        # needed on a per-connection basis.  A newly added migration changes
+        # the expected key set and falls through to the applying path.
+        applied = {row[0] for row in conn.execute("SELECT name FROM service_metadata")}
+        expected = {"schema:domain", *(f"schema:{path.name}" for path in migrations)}
+        if expected <= applied:
+            return
     if known and not migrations and conn.execute(
         "SELECT 1 FROM service_metadata WHERE name='schema:domain'"
     ).fetchone():

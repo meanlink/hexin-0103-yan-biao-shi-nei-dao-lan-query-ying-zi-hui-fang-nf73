@@ -14,3 +14,19 @@ python3 -m app commands --role operator
 ```
 
 业务时间采用 UTC 整数秒。独立的 `demo` 使用固定时钟与合成馆区。
+
+## 开馆前跨班组宽度核对
+
+1. 值班主管先裁定旧单补齐口径：`set-width-policy` 选 `crew`（按班组登记的
+   量尺约定）或 `range`（按读数范围与同通道厘米锚点推断）；班组量尺约定由
+   operator 用 `register-width-crew` 登记。
+2. 用 `ingest-width-batch` 录入整批巡检单（`batch` 为自然幂等键，可安全
+   重跑/重试）；归一后的厘米宽度写回通道登记，旧尺“二十多”还原为两百多厘米。
+3. 用 `entrance-sets` 与 `wayfinding-batch` 核对清单和公共问路的可走入口
+   必须一致；`prepare-opening-checklist` 生成草稿，`sign-opening-checklist`
+   由 admin 签发并冻结入口集。
+4. 签发后晚到的巡检只更新活登记与问路；已签清单保持签发时那套入口，
+   `opening-consistency` 可查看差异；需要更新清单时换一个新的 checklist key。
+5. 开馆前用 `python3 -m app opening-check` 跑 500 条巡检与 5000 次问路的
+   端到端验收，`check_total` 应在 10 秒内且报告 `ok:true`。细节见
+   [width-reconciliation.md](width-reconciliation.md)。
